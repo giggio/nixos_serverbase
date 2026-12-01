@@ -13,3 +13,8 @@ tables = false
 
 [MD046]
 style = "fenced"
+
+# An item that carries a code block or a second paragraph needs blank lines inside it, and MD076 then wants every
+# item of that list loose. Its fix spreads blank lines through lists that read best tight.
+[MD076]
+allow-loose-continuation = true
