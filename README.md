@@ -315,23 +315,28 @@ Tests need more work and probably not working.
 
 ## Secrets
 
-### Server key file
+### Machine key files
 
-The sops secrets file should be at `$HOME/.config/nixos-secrets/server.agekey`.
-Generate the key file with:
+Each machine decrypts its secrets with its own age key, `<machine>.agekey`; `server.agekey` is the shared fallback
+for a machine without one. The targets that need them, the opi4pro installer images and the VM secrets disk, read
+them from `sops_key_dir`, `~/.config/nixos-secrets` by default.
+
+Keeping the keys there is optional. Set `sops_key_cmd` to a command and the targets run it as
+`<command> <dir> <machine>...` for every machine whose key is not in `sops_key_dir` yet, so the keys can live
+somewhere else (a password manager, a hardware token) and only be written out when needed. With `sops_key_dir` on
+tmpfs they stay there until a reboot, so only the first run asks for them. A superproject sets both before including
+this `Makefile`, or pass them on the command line:
 
 ```bash
-nix shell nixpkgs#age -c age-keygen -o $HOME/.config/nixos-secrets/server.agekey
+make sops_key_dir=/run/user/$(id -u)/nixos-secrets sops_key_cmd=/path/to/fetch-keys <target>
 ```
 
-Update the [.sops.yaml](.sops.yaml) with the key:
-
-1. View public key: `grep public ~/.config/nixos-secrets/server.agekey`
-2. Update `.sops.yaml` (automated helper):
+To create a key, and make it a recipient:
 
 ```bash
-key=$(grep public ~/.config/nixos-secrets/server.agekey | sed 's/.*: //')
-sed -i -E "s/(.*pi4 )(.*)( #)/\$key\3/" .sops.yaml
+nix shell nixpkgs#age -c age-keygen -o <dir>/<machine>.agekey
+grep public <dir>/<machine>.agekey     # add this to the machine's key_groups in .sops.yaml
+sops updatekeys <file>                 # for every file that machine decrypts
 ```
 
 ### Gpg key

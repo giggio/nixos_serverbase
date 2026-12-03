@@ -87,13 +87,19 @@ $(vm_files): $(out_vm_dir)/run-%-vm: $(out_vm_dir)/.run-%-vm.stamp;
 #
 # Age keys. Each machine has its own (`gmktec1.agekey`, `pi4.agekey`, ...) so that a stolen server decrypts only its own
 # secrets; `server.agekey` is the shared key that predates the split and is still the fallback for any machine that does not
-# have one yet - which is the normal case when this Makefile runs standalone. `sops_key_for` resolves one machine name to a
-# path, preferring the specific key. Base machine names only: a `dev` variant shares its production machine's key, because
-# it decrypts the same files.
-sops_key_dir := $(HOME)/.config/nixos-secrets
+# have one yet - which is the normal case when this Makefile runs standalone. Base machine names only: a `dev` variant
+# shares its production machine's key, because it decrypts the same files.
+#
+# Where the keys come from is the caller's business. `sops_key_dir` is where the targets read them, and `sops_key_cmd`,
+# when set, is run as `$(sops_key_cmd) <dir> <machine>...` for the machines whose `<machine>.agekey` is not in that
+# directory yet, to put them there. A superproject sets both before including this file: with the directory on tmpfs,
+# the keys stay there until a reboot, and only the first run has to fetch them.
+sops_key_dir ?= $(HOME)/.config/nixos-secrets
+sops_key_cmd ?=
 sops_agekey := $(sops_key_dir)/server.agekey
 sops_base_machines := $(sort $(patsubst %dev,%,$(machines)))
-sops_key_for = $(if $(wildcard $(sops_key_dir)/$(1).agekey),$(sops_key_dir)/$(1).agekey,$(sops_agekey))
+# Shell, for a recipe: fetch the keys of the machines in $(1) that are not in sops_key_dir yet.
+sops_fetch_keys = $(if $(sops_key_cmd),missing=""; for m in $(1); do [ -f "$(sops_key_dir)/$$m.agekey" ] || missing="$$missing $$m"; done; [ -z "$$missing" ] || $(sops_key_cmd) "$(sops_key_dir)" $$missing;)
 
 # Root LUKS passphrases, for a machine that is INSTALLED from the ISO with an encrypted root. Optional and normally
 # absent: nothing here creates one, the real gmktec1 gets its container by in-place conversion rather than by
@@ -131,7 +137,9 @@ $(out_img_dir)/.%.img.zst.stamp: $(nix_deps)
 	    ln -sf "$$(realpath "$(result_img_dir)/$*.img.zst")" "$(out_img_dir)/$*.img.zst"; \
 	    ;; \
 	  opi4pro*) \
-	    agekey="$(call sops_key_for,$(patsubst %dev,%,$*))"; \
+	    $(call sops_fetch_keys,$(patsubst %dev,%,$*)) \
+	    agekey="$(sops_key_dir)/$(patsubst %dev,%,$*).agekey"; \
+	    [ -f "$$agekey" ] || agekey="$(sops_agekey)"; \
 	    echo "Injecting sops age key ($$agekey) and flake source into $* installer image..."; \
 	    test -f "$$agekey" || { echo "ERROR: missing $$agekey" >&2; exit 1; }; \
 	    zstd -d -f -o "$(out_img_dir)/$*.img" "$(result_img_dir)/$*.img.zst"; \
@@ -210,6 +218,7 @@ $(machine_systems): $(out_system_dir)/%: $(out_system_dir)/.%.stamp;
 $(secrets_qcow2):
 	@echo "Creating secrets qcow2 $@..."
 	@set -eu; \
+	  $(call sops_fetch_keys,$(sops_base_machines)) \
 	  root_dir="$$(mktemp -d -p "/run/user/$$(id -u)")"; \
 	  trap 'rm -rf "$$root_dir"' EXIT; \
 	  mkdir "$$root_dir/nixos-secrets"; \
