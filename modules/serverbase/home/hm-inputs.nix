@@ -1,7 +1,7 @@
 # The flakes home-manager-config is pinned to, read from its own flake.lock rather than declared as inputs here.
 #
 # That repository is written against nixos-unstable and home-manager master, and most of its commits after an input update
-# are fixes for that update. Evaluating it against the servers' nixos-26.05 and home-manager release-26.05 would break on
+# are fixes for that update. Evaluating it against the servers' nixos release and the matching home-manager release would break on
 # every one of them. Taking the exact revisions from its lock makes a submodule bump move the code and the inputs it was
 # fixed against together, with nothing here to keep in step and nothing a `nix flake update` of this repository can move.
 #

@@ -1,0 +1,17 @@
+GCC 16 compiles C as C23 by default, where glibc's strchr() returns a `const char *` when it is given one.
+resolve_btfids, a host tool every build with BTF compiles, carries a copy of libbpf whose resolve_full_path() stores
+that result in a `char *`, and libbpf builds with -Werror. Upstream fixed it in "libbpf: Fix -Wdiscarded-qualifiers
+under C23" (bb42e9627aa9 in 6.6 stable); the vendor tree predates it.
+todo: remove when the vendor tree carries that commit.
+
+--- a/tools/lib/bpf/libbpf.c
++++ b/tools/lib/bpf/libbpf.c
+@@ -11237,7 +11237,7 @@
+ 		if (!search_paths[i])
+ 			continue;
+ 		for (s = search_paths[i]; s != NULL; s = strchr(s, ':')) {
+-			char *next_path;
++			const char *next_path;
+ 			int seg_len;
+ 
+ 			if (s[0] == ':')

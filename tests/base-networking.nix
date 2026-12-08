@@ -15,6 +15,8 @@
             hostName = "nixos";
             username = "giggio";
           };
+          # only so the reverse path drop below can be seen; the filter itself is serverbase's
+          networking.firewall.logReversePathDrops = true;
         }
       ];
     };
@@ -75,6 +77,15 @@
     with subtest("the firewall is up and answers pings"):
         server.wait_for_unit("nftables.service")
         peer.succeed(f"ping -c 1 -W 5 {server_address}")
+
+    with subtest("the reverse path filter is strict: a source that routes back through another interface is dropped"):
+        # 10.0.2.0/24 is the server's eth0, qemu's user network, so a packet from there arriving on eth1 has a way back,
+        # only not through eth1: "loose" lets it in, "strict" drops it. The peer sends it from an address of its own on
+        # the test network's interface, and the server's log is what tells the two apart, since no reply comes either way.
+        peer.succeed("ip addr add 10.0.2.99/32 dev eth1")
+        peer.fail(f"ping -c 1 -W 2 -I 10.0.2.99 {server_address}")
+        server.wait_until_succeeds("journalctl -k --grep 'rpfilter drop: .*SRC=10.0.2.99' --no-pager", timeout=30)
+        peer.succeed("ip addr del 10.0.2.99/32 dev eth1")
 
     with subtest("the firewall lets ssh in and keeps everything else out"):
         peer.succeed(f"timeout 5 bash -c 'echo > /dev/tcp/{server_address}/22'")

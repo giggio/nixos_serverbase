@@ -2,7 +2,7 @@
 # ../home-manager submodule and switched to its server profile with `setup.homeManager.isServer`.
 #
 # Its package set and its home-manager module come from the revisions that repository pins itself (./hm-inputs.nix):
-# nixos-unstable and home-manager master. The system stays on this flake's nixos-26.05 - only what the user profile
+# nixos-unstable and home-manager master. The system stays on this flake's nixos-26.11 - only what the user profile
 # installs is unstable, and nothing that runs as a service depends on it.
 {
   config,
@@ -52,9 +52,9 @@ in
     extraSpecialArgs = {
       inputs = hmInputs;
       pkgs-stable = pkgs;
-      # home-manager builds its `lib` from the system's, 26.05's, and hands it to modules that also reach into the
-      # unstable pkgs.path - lib/services/lib.nix from unstable calls a lib.importService that 26.05 does not have. The
-      # modules get the lib of the nixpkgs they were written against instead; extraSpecialArgs is merged last, so this
+      # home-manager builds its `lib` from the system's, a release branch's, and hands it to modules that also reach into
+      # the unstable pkgs.path - lib/services/lib.nix from unstable called a lib.importService that 26.05 did not have,
+      # and a release lib always lags unstable like that. The modules get the lib of the nixpkgs they were written against instead; extraSpecialArgs is merged last, so this
       # replaces home-manager's own.
       lib = import "${hmInputs.home-manager}/modules/lib/stdlib-extended.nix" hmInputs.nixpkgs.lib;
     };

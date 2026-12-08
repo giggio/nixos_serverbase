@@ -781,8 +781,9 @@ let
       # disable the unpopulated UFS controller, disable the absent AXP515 battery-management chip, and disable the unpopulated
       # AC101 audio codec. Without these the kernel probes hardware that is not on the board.
       #
-      # Then ours, in opi4pro-kernel-patches/: what the vendor's bsp/ needs to build against the 6.6 stable fixes, each one
-      # saying in its header which stable change it follows and when it can go.
+      # Then ours, in opi4pro-kernel-patches/: what the vendor's bsp/ needs to build against the 6.6 stable fixes, and what
+      # the vendor tree needs to build with the boot chain's compiler, each one saying in its header which change it
+      # follows and when it can go.
       kernelPatches =
         map
           (n: {
@@ -811,6 +812,10 @@ let
           {
             name = "bsp-power-supply-dev-of-node-6.6.163";
             patch = ./opi4pro-kernel-patches/bsp-power-supply-dev-of-node-6.6.163.patch;
+          }
+          {
+            name = "libbpf-discarded-qualifiers-gcc16";
+            patch = ./opi4pro-kernel-patches/libbpf-discarded-qualifiers-gcc16.patch;
           }
         ];
       extraMeta.branch = "6.6";

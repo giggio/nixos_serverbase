@@ -431,7 +431,7 @@ in
     resumeRestartUnits = mkOption {
       type = types.listOf types.str;
       default = [ ];
-      example = [ "gitea-runner-home_instance.service" ];
+      example = [ "forgejo-runner-home_instance.service" ];
       description = ''
         Units to restart after this module has started the guarded services itself — at the end of a heal, or when
         the second deploy releases the migration guards.

@@ -62,7 +62,7 @@ sops, and home-manager).
 {
   description = "NixOS configuration";
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
     serverbase = {
       url = "git+https://codeberg.org/giggio/nixos_serverbase.git?ref=main";
       inputs.nixpkgs.follows = "nixpkgs";

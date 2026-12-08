@@ -113,10 +113,11 @@
       daemons = lib.attrsets.attrValues config.setup.docker.extra-daemons;
       kataDaemons = builtins.filter (daemon: daemon.kata-runtime.enable) daemons;
       isolated = builtins.filter (daemon: daemon.network.disableICC.enable) daemons;
-      # With virtio-fs, kata backs the whole guest RAM with a deleted file in `file_mem_backend`, /dev/shm when unset.
-      # A 4G guest in gmktec1's /dev/shm, 3.8G when that box had 8G of RAM, filled it as the guest touched its memory,
-      # and every Postgres query that needed dynamic shared memory failed until the job ended. This tmpfs keeps guests out of /dev/shm, and is
-      # sized so every kata guest fits whole at once: it only caps, the memory is spent as the guests touch it.
+      # With virtio-fs, kata backs the whole guest RAM with a deleted file in /dev/shm. A 4G guest in gmktec1's /dev/shm,
+      # 3.8G when that box had 8G of RAM, filled it as the guest touched its memory, and every Postgres query that needed
+      # dynamic shared memory failed until the job ended. This tmpfs is the kata containerds' /dev/shm instead (their
+      # BindPaths below), and is sized so every kata guest fits whole at once: it only caps, the memory is spent as the
+      # guests touch it. Kata 3.32 removed `file_mem_backend`, which used to point kata at it, and hardcodes /dev/shm.
       kataMemoryDir = "/run/kata-memory";
       kataMemorySize = lib.lists.foldl' (sum: daemon: sum + daemon.kata-runtime.memory) 0 kataDaemons;
     in
@@ -177,7 +178,6 @@
               }
               patch_key default_vcpus ${toString daemon.kata-runtime.cpus}
               patch_key default_memory ${toString daemon.kata-runtime.memory}
-              patch_key file_mem_backend '"${kataMemoryDir}"'
               # The shipped list lets a container's annotations set virtio_fs_extra_args, the arguments of the virtiofsd
               # that runs as root on the host, and kernel_params. Nothing here needs either, and a container is whoever
               # wrote the job.
@@ -342,6 +342,11 @@
                     StateDirectory = "containerd";
                     RuntimeDirectory = "containerd";
                     RuntimeDirectoryPreserve = "yes";
+                  }
+                  // lib.attrsets.optionalAttrs daemon.kata-runtime.enable {
+                    # The shims, qemu and virtiofsd it starts live in this mount namespace, so this is the /dev/shm kata
+                    # puts the guests' memory in (kataMemoryDir above).
+                    BindPaths = [ "${kataMemoryDir}:/dev/shm" ];
                   };
               };
 

@@ -109,15 +109,19 @@
         assert default_runtime == "kata", \
             f"docker-kata default runtime is '{default_runtime}', expected 'kata'"
 
-    with subtest("kata guests' memory is backed outside /dev/shm, on a tmpfs that fits every guest"):
-        backend = machine.succeed(
-            "sed -n 's/^file_mem_backend = //p' /etc/docker-kata-kata/configuration.toml"
-        ).strip()
-        assert backend == '"/run/kata-memory"', f"kata's file_mem_backend is {backend}, expected \"/run/kata-memory\""
+    with subtest("kata guests' memory is backed outside the host's /dev/shm, on a tmpfs that fits every guest"):
         fstype, size = machine.succeed("findmnt -rn -o FSTYPE,SIZE /run/kata-memory").split()
         assert fstype == "tmpfs", f"/run/kata-memory is {fstype}, expected its own tmpfs"
         memory = machine.succeed("sed -n 's/^default_memory = //p' /etc/docker-kata-kata/configuration.toml").strip()
         assert size == f"{int(memory) // 1024}G", f"/run/kata-memory is {size}, expected one {memory}M guest"
+        # kata puts the guests' memory in /dev/shm as its containerd sees it, which the shims and qemu inherit
+        pid = machine.succeed("systemctl show -p MainPID --value containerd-kata.service").strip()
+        assert pid != "0", "containerd-kata is not running"
+        marker = "kata-shm-probe"
+        machine.succeed(f"nsenter -t {pid} -m touch /dev/shm/{marker}")
+        machine.succeed(f"test -e /run/kata-memory/{marker}")
+        machine.fail(f"test -e /dev/shm/{marker}")
+        machine.succeed(f"rm /run/kata-memory/{marker}")
 
     with subtest("a container's annotations cannot reach the host-side virtiofsd or the guest kernel"):
         enabled = machine.succeed("grep '^enable_annotations = ' /etc/docker-kata-kata/configuration.toml").strip()

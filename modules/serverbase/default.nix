@@ -142,6 +142,9 @@
     usePredictableInterfaceNames = false; # use eth0 instead of topology based name (like enp3s0), as I only have one network interface
     firewall.enable = true;
     firewall.allowPing = true;
+    # A packet is dropped unless the reply would leave through the interface it came in on. nixpkgs' default turned
+    # to "loose" in 26.11 (any route back will do), which lets a spoofed source address in on the wrong interface.
+    firewall.checkReversePath = "strict";
     # The firewall is loaded as one nftables ruleset, all or nothing, instead of a script of iptables calls that can stop
     # half way. Rules of a module's own go in a table of its own (`networking.nftables.tables`); `extraCommands` is
     # refused by the nftables firewall.

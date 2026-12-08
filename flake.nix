@@ -3,7 +3,7 @@
   inputs = {
     # modules/serverbase/home-manager is a submodule, and without this a git fetch of this flake leaves it empty
     self.submodules = true;
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable";
     # Toolchain for the vendor kernels that no cache has: the opi4pro boot chain (kernel, U-Boot, their cross compilers) and
     # pi4's linux-rpi - see the headers of modules/config-physical-opi4pro-common.nix and modules/config-physical-pi4.nix.
@@ -11,7 +11,7 @@
     # touching the kernel config/patches - i.e. when a rebuild is happening anyway, and knowing that bumping it costs one full
     # rebuild of both kernels. There is no security argument for bumping it on its own: nothing here links against the pinned
     # userland, and the kernel sources themselves come from nixos-hardware and the vendor repos, which are not pinned to it.
-    nixpkgs-bootchain.url = "github:nixos/nixpkgs/0dc498bfe49baeb18b0f9891e800b53bb2603193"; # nixos-26.05, 2026-11-24
+    nixpkgs-bootchain.url = "github:nixos/nixpkgs/c8885d2a398f53541d10ffc942829889bb43c941"; # nixos-26.11, 2026-12-05
     # No home-manager input: the servers use the one home-manager-config pins, see modules/serverbase/home/hm-inputs.nix
     nixos-hardware.url = "github:NixOS/nixos-hardware/master";
     sops-nix = {

@@ -71,6 +71,12 @@ in
         assert "streamlocalbindunlink no" in settings.lower(), \
             "sshd lets a later connection take a forwarded socket from the one that holds it"
 
+    with subtest("sshd offers the post-quantum host key next to the ed25519 one"):
+        # nixpkgs generates it since 26.11; a client that prefers it can only pin it if the server answers with it
+        for key_type in ["ssh-mldsa44-ed25519", "ssh-ed25519"]:
+            scanned = machine.succeed(f"ssh-keyscan -t {key_type} localhost 2>/dev/null").strip()
+            assert f" {key_type} " in scanned, f"sshd does not offer a {key_type} host key: {scanned!r}"
+
     with subtest("a key is the only way in, and keyboard-interactive is closed too"):
         # Read back from sshd rather than from the Nix option, because they answer different questions: the option
         # is what was asked for, `sshd -T` is what the daemon will actually do.
