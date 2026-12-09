@@ -321,14 +321,14 @@ Each machine decrypts its secrets with its own age key, `<machine>.agekey`; `ser
 for a machine without one. The targets that need them, the opi4pro installer images and the VM secrets disk, read
 them from `sops_key_dir`, `~/.config/nixos-secrets` by default.
 
-Keeping the keys there is optional. Set `sops_key_cmd` to a command and the targets run it as
-`<command> <dir> <machine>...` for every machine whose key is not in `sops_key_dir` yet, so the keys can live
-somewhere else (a password manager, a hardware token) and only be written out when needed. With `sops_key_dir` on
-tmpfs they stay there until a reboot, so only the first run asks for them. A superproject sets both before including
-this `Makefile`, or pass them on the command line:
+Keeping the keys there is optional. Set `sops_key_cmd` to a command and `sops_key_dir` is not used: each target that
+needs keys makes a directory of its own on tmpfs, runs `<command> <dir> <machine>...` to fill it, and removes it when
+it ends, however it ends. The keys can live somewhere else (a password manager, a hardware token) and exist on the
+machine only while a target runs, at the cost of fetching them on every run. A superproject sets it before including
+this `Makefile`, or pass it on the command line:
 
 ```bash
-make sops_key_dir=/run/user/$(id -u)/nixos-secrets sops_key_cmd=/path/to/fetch-keys <target>
+make sops_key_cmd=/path/to/fetch-keys <target>
 ```
 
 To create a key, and make it a recipient:

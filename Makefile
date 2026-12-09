@@ -90,23 +90,23 @@ $(vm_files): $(out_vm_dir)/run-%-vm: $(out_vm_dir)/.run-%-vm.stamp;
 # have one yet - which is the normal case when this Makefile runs standalone. Base machine names only: a `dev` variant
 # shares its production machine's key, because it decrypts the same files.
 #
-# Where the keys come from is the caller's business. `sops_key_dir` is where the targets read them, and `sops_key_cmd`,
-# when set, is run as `$(sops_key_cmd) <dir> <machine>...` for the machines whose `<machine>.agekey` is not in that
-# directory yet, to put them there. A superproject sets both before including this file: with the directory on tmpfs,
-# the keys stay there until a reboot, and only the first run has to fetch them.
+# Where the keys come from is the caller's business. Standalone, the targets read them from `sops_key_dir`. When a
+# superproject sets `sops_key_cmd`, `sops_key_dir` is not used: every recipe that needs keys makes a directory of its
+# own on tmpfs, runs `$(sops_key_cmd) <dir> <machine>...` to fill it, and removes it when it ends, however it ends. No
+# key outlives the recipe that needed it, at the cost of fetching the keys again on every run.
 sops_key_dir ?= $(HOME)/.config/nixos-secrets
 sops_key_cmd ?=
-sops_agekey := $(sops_key_dir)/server.agekey
 sops_base_machines := $(sort $(patsubst %dev,%,$(machines)))
-# Shell, for a recipe: fetch the keys of the machines in $(1) that are not in sops_key_dir yet.
-sops_fetch_keys = $(if $(sops_key_cmd),missing=""; for m in $(1); do [ -f "$(sops_key_dir)/$$m.agekey" ] || missing="$$missing $$m"; done; [ -z "$$missing" ] || $(sops_key_cmd) "$(sops_key_dir)" $$missing;)
+# Shell, for a recipe: sets `keys` to the directory to read the keys of the machines in $(1) from, and `keys_cleanup`
+# to what removes it. It sets the EXIT trap too, so a recipe that sets its own trap afterwards must run
+# `$$keys_cleanup` in it.
+sops_fetch_keys = $(if $(sops_key_cmd),keys="$$(mktemp -d -p "/run/user/$$(id -u)" sops-keys.XXXXXX)"; keys_cleanup="rm -rf --one-file-system $$keys"; trap "$$keys_cleanup" EXIT; $(sops_key_cmd) "$$keys" $(1);,keys="$(sops_key_dir)"; keys_cleanup=:;)
 
 # Root LUKS passphrases, for a machine that is INSTALLED from the ISO with an encrypted root. Optional and normally
 # absent: nothing here creates one, the real gmktec1 gets its container by in-place conversion rather than by
 # installing, and a dev VM falls back to the public well-known passphrase in provision-luks-key.sh. Drop
 # `<machine>.lukskey` (or the shared `luks.key`) next to the age keys and the installer picks it up off the same
 # disk, which is also how a real machine is reinstalled: same file, on the USB stick.
-sops_lukskey := $(sops_key_dir)/luks.key
 $(out_img_dir)/.%.img.zst.stamp: $(nix_deps)
 	nix build $(nix_flags) .#$*_img --print-build-logs --keep-going --out-link "$(result_img_dir)/"
 	mkdir -p "$(out_img_dir)"
@@ -138,8 +138,8 @@ $(out_img_dir)/.%.img.zst.stamp: $(nix_deps)
 	    ;; \
 	  opi4pro*) \
 	    $(call sops_fetch_keys,$(patsubst %dev,%,$*)) \
-	    agekey="$(sops_key_dir)/$(patsubst %dev,%,$*).agekey"; \
-	    [ -f "$$agekey" ] || agekey="$(sops_agekey)"; \
+	    agekey="$$keys/$(patsubst %dev,%,$*).agekey"; \
+	    [ -f "$$agekey" ] || agekey="$$keys/server.agekey"; \
 	    echo "Injecting sops age key ($$agekey) and flake source into $* installer image..."; \
 	    test -f "$$agekey" || { echo "ERROR: missing $$agekey" >&2; exit 1; }; \
 	    zstd -d -f -o "$(out_img_dir)/$*.img" "$(result_img_dir)/$*.img.zst"; \
@@ -220,16 +220,16 @@ $(secrets_qcow2):
 	@set -eu; \
 	  $(call sops_fetch_keys,$(sops_base_machines)) \
 	  root_dir="$$(mktemp -d -p "/run/user/$$(id -u)")"; \
-	  trap 'rm -rf "$$root_dir"' EXIT; \
+	  trap 'rm -rf "$$root_dir"; '"$$keys_cleanup" EXIT; \
 	  mkdir "$$root_dir/nixos-secrets"; \
 	  copied=0; \
-	  for key in $(foreach m,$(sops_base_machines),$(sops_key_dir)/$(m).agekey) $(sops_agekey); do \
+	  for key in $(foreach m,$(sops_base_machines),$$keys/$(m).agekey) $$keys/server.agekey; do \
 	    [ -f "$$key" ] || continue; \
 	    install -m 0400 "$$key" "$$root_dir/nixos-secrets/"; \
 	    copied=$$((copied + 1)); \
 	  done; \
-	  test "$$copied" -gt 0 || { echo "ERROR: no age keys found in $(sops_key_dir)" >&2; exit 1; }; \
-	  for key in $(foreach m,$(sops_base_machines),$(sops_key_dir)/$(m).lukskey) $(sops_lukskey); do \
+	  test "$$copied" -gt 0 || { echo "ERROR: no age keys found in $$keys" >&2; exit 1; }; \
+	  for key in $(foreach m,$(sops_base_machines),$$keys/$(m).lukskey) $$keys/luks.key; do \
 	    [ -f "$$key" ] || continue; \
 	    install -m 0400 "$$key" "$$root_dir/nixos-secrets/"; \
 	    echo "Copying root passphrase $$(basename "$$key") to $@"; \
