@@ -13,6 +13,13 @@ let
   home = "/home/${user}";
   # where the out-of-store symlinks point; the clone does not exist in a test, and the link is expected to dangle
   repoConfig = "/etc/nixos/nixos_serverbase/modules/serverbase/home-manager";
+  # set by home-manager's xdg.enable, for login shells and for the user manager alike
+  xdgHomes = {
+    XDG_CONFIG_HOME = "${home}/.config";
+    XDG_DATA_HOME = "${home}/.local/share";
+    XDG_STATE_HOME = "${home}/.local/state";
+    XDG_CACHE_HOME = "${home}/.cache";
+  };
 in
 {
   name = "home-manager";
@@ -41,6 +48,8 @@ in
   testScript = # python
     ''
       import shlex
+
+      xdg_homes = ${builtins.toJSON xdgHomes}
 
       machine.wait_for_unit("multi-user.target")
 
@@ -110,6 +119,7 @@ in
               ("IS_SERVER", "1"),
               ("TMP", "/tmp"),
               ("TEMP", "/tmp"),
+              *xdg_homes.items(),
           ]:
               value = login_shell(f'printf %s "${"$"}{variable}"')
               assert value == expected, f"{variable} is '{value}' in a login shell, expected '{expected}'"
@@ -170,6 +180,14 @@ in
           assert runtime_dir == f"/run/user/{uid}", \
               f"XDG_RUNTIME_DIR is '{runtime_dir}' in a login shell, expected /run/user/{uid}"
           machine.succeed(f"test -d {runtime_dir}")
+
+          # environment.d, which is how the variables reach units started by the user manager rather than by a shell
+          manager_environment = machine.succeed(
+              f"su ${user} -c 'XDG_RUNTIME_DIR={runtime_dir} systemctl --user show-environment'"
+          ).splitlines()
+          for variable, expected in xdg_homes.items():
+              assert f"{variable}={expected}" in manager_environment, \
+                  f"the user manager does not have {variable}={expected}: {manager_environment}"
 
           # the user's tmpfiles rules only run inside the user manager, which is why the linger above is needed
           credentials = "${home}/.cache/git/credential"

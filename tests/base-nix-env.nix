@@ -1,7 +1,8 @@
 { testNodes, ... }:
 
 # Covers the parts of modules/serverbase/default.nix that shape the environment a login lands in: the nix daemon's
-# settings, the login banner, the XDG variables exported from /etc/profile.d, the timezone and the locale.
+# settings, the login banner, the timezone and the locale. The XDG base directories come from home-manager, and are
+# checked in the home-manager test.
 #
 # Every nix setting is read back with `nix config show`, which reports the value the daemon actually resolved rather than
 # the text of the file that was written - a setting that nix does not understand is silently ignored, and grepping
@@ -58,22 +59,6 @@
           banner = machine.succeed("cat /etc/issue.d/extra.issue")
           for escape in [r"\n", r"\4", r"\d \t"]:
               assert escape in banner, f"the banner does not print {escape}: {banner}"
-
-      with subtest("a login shell gets the XDG directories spelled out"):
-          for variable, expected in [
-              ("XDG_CONFIG_HOME", "/home/giggio/.config"),
-              ("XDG_DATA_HOME", "/home/giggio/.local/share"),
-              ("XDG_STATE_HOME", "/home/giggio/.local/state"),
-              ("XDG_CACHE_HOME", "/home/giggio/.cache"),
-          ]:
-              value = login_shell_variable(variable)
-              assert value == expected, f"{variable} is '{value}', expected '{expected}'"
-
-          # XDG_CONFIG_DIRS and XDG_DATA_DIRS are deliberately not asserted against the script's values: NixOS exports
-          # both of them itself, before /etc/profile.d is read, so the script's `if ! [ -v ... ]` never fires for them
-          # and its /usr/share fallbacks are dead here. What is asserted is that they end up pointing somewhere.
-          for variable in ["XDG_CONFIG_DIRS", "XDG_DATA_DIRS"]:
-              assert login_shell_variable(variable) != "", f"{variable} is empty"
 
       with subtest("the machine keeps São Paulo time"):
           zone = machine.succeed("readlink -f /etc/localtime").strip()
