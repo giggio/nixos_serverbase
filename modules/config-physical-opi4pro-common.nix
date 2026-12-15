@@ -605,7 +605,7 @@ let
   # To move on, set kernelStableVersion and its hash from https://cdn.kernel.org/pub/linux/kernel/v6.x/sha256sums.asc
   # (`nix hash convert --hash-algo sha256 --to sri <hex>`). kernelStableBase only moves with the vendor tree's SUBLEVEL.
   kernelStableBase = "6.6.98";
-  kernelStableVersion = "6.6.164";
+  kernelStableVersion = "6.6.165";
   kernelOrgTarball =
     version: hash:
     bootchainPkgs.fetchurl {
@@ -623,7 +623,7 @@ let
     bootchainPkgs.buildPackages.runCommand "linux-${kernelStableBase}-to-${kernelStableVersion}.patch"
       {
         base = kernelOrgTarball kernelStableBase "sha256-KWo0xQCrwixDS5Z9Rx11VoiR8GqY8R/DHF55sDf0XeU=";
-        target = kernelOrgTarball kernelStableVersion "sha256-7DNv+jvqV1Y7bviA97LE+jSx7LPpmg+lxw4vUJERGqk=";
+        target = kernelOrgTarball kernelStableVersion "sha256-2EPnv4PdqVL9NjDz7KkBMImMlnJ6+IAerxK1sn1rTQg=";
         nativeBuildInputs = [ bootchainPkgs.buildPackages.patchutils ];
       }
       ''
