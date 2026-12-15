@@ -340,17 +340,17 @@
     },
     "nixpkgs-bootchain": {
       "locked": {
-        "lastModified": 1796465000,
-        "narHash": "sha256-XLk/3XG8HewsCup96zvoSelliDgIY5J/uQJTBHFRLLk=",
+        "lastModified": 1797305084,
+        "narHash": "sha256-36W75boIaaK7CDSQhI97CKrWVsR0+lMPlCzILYeMwsM=",
         "owner": "nixos",
         "repo": "nixpkgs",
-        "rev": "c8885d2a398f53541d10ffc942829889bb43c941",
+        "rev": "cfd8813015976902996ca473cf3f58e55dd3c2f9",
         "type": "github"
       },
       "original": {
         "owner": "nixos",
         "repo": "nixpkgs",
-        "rev": "c8885d2a398f53541d10ffc942829889bb43c941",
+        "rev": "cfd8813015976902996ca473cf3f58e55dd3c2f9",
         "type": "github"
       }
     },
