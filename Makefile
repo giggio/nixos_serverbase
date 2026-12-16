@@ -215,7 +215,11 @@ $(machine_systems): $(out_system_dir)/%: $(out_system_dir)/.%.stamp;
 # `<machine>.agekey` first and only then `server.agekey`, so each VM picks its own out of the same disk. Only keys named
 # after a machine in this flake are uploaded - never `pc.agekey` or the offline recovery key, which have no business on a
 # VM disk. A missing per-machine key is not an error; the machine just falls back to the shared one.
-$(secrets_qcow2):
+#
+# Rebuilt when the recipients in .sops.yaml change: a disk made before a key rotation holds keys that no secret is
+# encrypted to any more, and every VM made from it boots with no secret at all (sops-install-secrets: "0 successful
+# groups required, got 0"), while make calls the disk up to date.
+$(secrets_qcow2): .sops.yaml
 	@echo "Creating secrets qcow2 $@..."
 	@set -eu; \
 	  $(call sops_fetch_keys,$(sops_base_machines)) \
