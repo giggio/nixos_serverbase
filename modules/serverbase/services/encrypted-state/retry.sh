@@ -87,6 +87,9 @@ if grep -qF " $MOUNT_POINT " /proc/self/mounts; then
   # routine tick, and starting anything would mean starting timer-driven backups every five minutes forever.
   if [ -e "$OUTAGE_STAMP" ]; then
     echo "the container is mounted again"
+    # The target as well: the units it wants (encrypted-state-resume, the tmpfiles pass) were cancelled with the
+    # unlock too, and the branch below starts them only because it opens the container through the target.
+    systemctl start --no-block "$TARGET_UNIT" || echo "could not start $TARGET_UNIT" >&2
     start_guarded_units
   fi
   # Clear the stamps so the next outage gets its own grace period and its own notification, rather than inheriting

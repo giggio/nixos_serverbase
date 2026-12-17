@@ -727,6 +727,9 @@ in
           client.wait_for_unit("multi-user.target")
           client.wait_until_fails("systemctl is-active encrypted-state-unlock.service", timeout=120)
           client.fail("findmnt -no TARGET ${statePath}")
+          # Written by the failed unlock itself: the retry timer is off here, so nothing else could have. A stamp
+          # that waited for the first retry tick was lost when that tick found the unlock holding the lock.
+          client.succeed("test -e /run/encrypted-state-outage-since")
 
           # The machine has to LOOK dead, and until 2026-08-12 it did not: the unlock retried inside its own
           # ExecStart, so it was `activating` rather than `failed` for the whole outage. Nothing showed in
@@ -842,6 +845,18 @@ in
 
           client.wait_for_unit("testapp.service")
           client.wait_for_unit("fake-wedged.service")
+
+      with subtest("a container that opened without the retry still gets everything the target wants"):
+          # A boot after a power cut: the unlock failed, and the container then opened through another unit before
+          # any retry tick saw it down. The tick that finds it mounted has to start the target's units as well as
+          # the guarded ones, or encrypted-state-resume stays cancelled for the rest of the boot.
+          client.succeed("systemctl stop testapp.service encrypted-state-resume.service")
+          client.succeed("touch /run/encrypted-state-outage-since")
+          client.succeed("systemctl start encrypted-state-retry.service")
+
+          client.wait_for_unit("encrypted-state-resume.service")
+          client.wait_for_unit("testapp.service")
+          client.fail("test -e /run/encrypted-state-outage-since")
 
       with subtest("a switch that changes the table of paths leaves the container open"):
           # The unlock unit's scripts carry the table of paths and the units that read them, so renaming a unit in

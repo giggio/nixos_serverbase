@@ -104,6 +104,10 @@ detach_loop() {
 if ! timeout "$UNLOCK_ATTEMPT_TIMEOUT" clevis luks unlock -d "$loop" -n "$MAPPER" \
   -o "--perf-no_read_workqueue --perf-no_write_workqueue"; then
   detach_loop
+  # The outage starts here, not at the retry's first tick. That tick runs when this does, after network-online, finds
+  # the lock held and leaves; if the container then opens through some other unit, every later tick sees it mounted
+  # with no stamp, takes the machine for a healthy one and never starts what the failure cancelled.
+  [ -e "$OUTAGE_STAMP" ] || date +%s >"$OUTAGE_STAMP"
   echo "FATAL: could not unlock $IMAGE." >&2
   # Two different failures, and they were reported as one until 2026-08-22, when a container whose format had been
   # killed by a power cut - so `clevis luks bind` had never run - reported the key server as unreachable while the
