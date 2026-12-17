@@ -210,6 +210,21 @@ if [ "$preseed" -eq 1 ]; then
   exit 0
 fi
 
+# The retry timer off for the whole run, and back on at the end. The lock keeps a NEW tick out, but not one that took
+# its lock check before this script did: that tick goes on to start the target, whose bind mounts land on the paths
+# being moved, and `mv` then fails with EBUSY between the verify and the swap. A tick already running is waited out,
+# not stopped: killing it would not cancel the target job it has queued.
+retry_timer=encrypted-state-retry.timer
+if [ "$dry_run" -eq 0 ] && systemctl is-active --quiet "$retry_timer"; then
+  echo "stopping $retry_timer until the migration ends"
+  systemctl stop "$retry_timer"
+  trap 'systemctl start "$retry_timer" || echo "could not start $retry_timer again; start it by hand" >&2' EXIT
+fi
+while [ "$dry_run" -eq 0 ] && [ "$(systemctl show -p ActiveState --value encrypted-state-retry.service)" = "activating" ]; do
+  echo "waiting for the retry tick that is already running"
+  sleep 1
+done
+
 failed=0
 for line in "${spec_lines[@]}"; do
   path="${line%%$'\t'*}"

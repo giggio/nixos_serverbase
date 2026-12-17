@@ -334,8 +334,14 @@ in
           phase1.require_unit_state("${containerMountUnit}", "active")
 
       with subtest("phase 1: encrypted-state-migrate runs straight after init, with nothing in between"):
+          # The retry timer is off in these nodes, and on in a real machine, where the migration turns it off for
+          # the run and back on at the end.
+          phase1.succeed("systemctl start encrypted-state-retry.timer")
           out = phase1.succeed("encrypted-state-migrate")
           phase1.log(out)
+          assert "stopping encrypted-state-retry.timer" in out, f"the migration left the retry timer running: {out}"
+          phase1.succeed("systemctl is-active encrypted-state-retry.timer")
+          phase1.succeed("systemctl stop encrypted-state-retry.timer")
           assert "PHASE1-DATA" in phase1.succeed("cat ${mountPoint}${statePath}/data")
           assert "PHASE1-DATA" in phase1.succeed("cat ${statePath}.premigrated/data")
           # bindState is still false, so the real path is now an empty mountpoint-to-be. That is the correct end
