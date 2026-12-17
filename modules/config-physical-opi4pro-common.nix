@@ -783,7 +783,8 @@ let
       #
       # Then ours, in opi4pro-kernel-patches/: what the vendor's bsp/ needs to build against the 6.6 stable fixes, and what
       # the vendor tree needs to build with the boot chain's compiler, each one saying in its header which change it
-      # follows and when it can go.
+      # follows and when it can go. A fix to bsp/ covers every occurrence of the symbol there (`grep -rn`), not only the
+      # files this config builds: the build errors list only what today's kernelConfig compiles.
       kernelPatches =
         map
           (n: {
