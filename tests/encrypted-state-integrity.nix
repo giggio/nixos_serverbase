@@ -78,7 +78,9 @@ in
             clevisConfig = builtins.toJSON {
               url = "http://${nodes.tang.networking.primaryIPAddress}:${toString tangPort}";
             };
-            unlockAttemptTimeoutSeconds = 20;
+            # Nothing here waits for an unlock to time out, so this only has to outlast a slow host. At 20 it did
+            # not, on a runner sharing its four cores with other checks: tang saw the request 15 s in.
+            unlockAttemptTimeoutSeconds = 45;
             paths."${statePath}" = [ "testapp.service" ];
           };
         };
