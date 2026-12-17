@@ -138,14 +138,16 @@
   # already inside the same encryption, unlocked by the same key, with one less dm-crypt layer to configure and
   # nothing extra to go wrong at boot.
   #
-  # Same 4 G as the partition it replaces, which had 2 G in use when the machine had 7.5 G of RAM. It rules out
-  # hibernation exactly as `randomEncryption` did, which costs these servers nothing.
+  # 8 G, double the partition it replaced. With 15 G of RAM, the services at rest and the CI jobs beside them filled
+  # all 4 G, leaving nowhere to page out idle services when a burst came. It rules out hibernation exactly as
+  # `randomEncryption` did, which costs these servers nothing.
   #
-  # NixOS creates the file itself when it is missing, so there is nothing to do by hand after a reinstall.
+  # NixOS creates the file itself when it is missing, and recreates it when `size` changes, but only at boot: the
+  # mkswap unit does not restart on switch, so a new size takes effect on the next reboot.
   swapDevices = [
     {
       device = "/swapfile";
-      size = 4096;
+      size = 8192;
     }
   ];
 
