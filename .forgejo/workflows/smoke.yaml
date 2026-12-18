@@ -79,7 +79,7 @@ jobs:
           } >> /etc/nix/nix.conf
           echo "Starting nix development environment..."
           nix print-dev-env .#build --verbose
-      # `.#build` rather than the default shell: the default one is devenv's, with the commit hooks and the workstation
+      # `.#build` rather than the default shell: the default one installs the commit hooks and has the workstation
       # tools for running VMs, none of which a check needs.
       # The Makefile also needs `ip` and VMS_DIR at PARSE time, both of which the shell supplies.
       - name: Check formatting

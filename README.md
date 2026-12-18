@@ -288,20 +288,16 @@ one entry, this revision's system, which must already be on the SSD — see
 
 Provides all necessary tools like SOPS, build utilities, etc.
 
-The shell and the git hooks come from [devenv](https://devenv.sh), through its flakes integration, and `direnv` enters
-it:
+The shell comes from [flake.nix](flake.nix), the git hooks from [git-hooks.nix](https://github.com/cachix/git-hooks.nix),
+and `direnv` enters it:
 
 ```bash
 direnv allow
 ```
 
-The first entry installs a pre-commit hook that runs shellcheck, shfmt, nixfmt and rumdl on the staged files. shfmt
-rewrites the file, so a commit can fail once and pass on the retry.
-
-To keep `nix flake check` pure, `root` in [flake.nix](flake.nix) is the absolute path of the author's clone
-(`/home/giggio/p/nix/servers/nixos_serverbase`). If your clone is somewhere else, the devenv shells and their hooks fail
-until you change that value and `devenv_root` in [.envrc](.envrc). The `build` shell, which CI uses, does not depend on
-it: `nix develop .#build`. Inside a VM, direnv enters the `vm` shell, which leaves out the workstation tools.
+Entering it installs a pre-commit hook that runs shellcheck, shfmt, nixfmt and rumdl on the staged files. shfmt rewrites
+the file, so a commit can fail once and pass on the retry. The `build` shell, which CI uses, has the same base tools and
+no hooks: `nix develop .#build`. Inside a VM, direnv enters the `vm` shell, which leaves out the workstation tools.
 
 ### Running Tests
 

@@ -19,10 +19,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     flake-utils.url = "github:numtide/flake-utils";
-    # The dev shell and the git hooks, through its flakes integration; mkDevShells in modules/lib.nix uses it, and so
-    # does the superproject, through this flake's `inputs`.
-    devenv = {
-      url = "github:cachix/devenv";
+    # The git hooks of the dev shells; mkDevShells in modules/lib.nix uses it, and so does the superproject, through
+    # this flake's `inputs`.
+    git-hooks = {
+      url = "github:cachix/git-hooks.nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     disko = {
@@ -117,7 +117,7 @@
         };
         devShells = self.nixosModules.lib.mkDevShells {
           inherit pkgs system;
-          root = "/home/giggio/p/nix/servers/nixos_serverbase";
+          src = ./.;
         };
       }
     );

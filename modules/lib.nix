@@ -878,16 +878,16 @@
     in
     attrs;
 
-  # `build` is what CI enters, with `nix print-dev-env .#build`. `default` and `vm` are the devenv shells, which only
-  # work from the clone `root` names; `vm` skips the workstation tools.
+  # `build` is what CI enters, with `nix print-dev-env .#build`. `default` and `vm` add the git hooks, which their shell
+  # hook installs in whatever clone enters them; `vm` skips the workstation tools.
   mkDevShells =
     {
       pkgs,
       system,
-      # Absolute path of the clone that enters the shells. devenv reads the working directory to find its root, which a
-      # pure evaluation forbids, so it is fixed here and `nix flake check` and `make eval` can evaluate the shells.
-      root,
-      # What starship and `nix develop` show as the shell name; devenv would call it devenv-shell.
+      # The repository the hooks belong to. git-hooks.nix requires it, though only its check derivation reads it, and
+      # no flake here exposes that.
+      src,
+      # What starship and `nix develop` show as the shell name.
       name ? "Image-Build-Environment",
       extraModules ? [ ],
       # Appended to the shell hook, for a superproject with site-specific setup to do on entry - a directory of
@@ -929,12 +929,9 @@
         ${extraShellHook}
       '';
       shellFiles = "\\.(sh|bash)$";
-      devenvModule = {
-        devenv.root = root;
-        env.name = name;
-        enterShell = shellHook;
-
-        git-hooks.hooks = {
+      hooks = inputs.git-hooks.lib.${system}.run {
+        inherit src;
+        hooks = {
           shellcheck = {
             enable = true;
             files = shellFiles;
@@ -959,14 +956,12 @@
           };
         };
       };
-      mkDevenvShell =
+      mkHookedShell =
         packages:
-        inputs.devenv.lib.mkShell {
-          inherit inputs pkgs;
-          modules = [
-            devenvModule
-            { inherit packages; }
-          ];
+        pkgs.mkShell {
+          inherit name;
+          packages = packages ++ hooks.enabledPackages;
+          shellHook = hooks.shellHook + shellHook;
         };
     in
     {
@@ -975,7 +970,7 @@
         buildInputs = basePackages;
         inherit shellHook;
       };
-      default = mkDevenvShell (basePackages ++ workstationPackages);
-      vm = mkDevenvShell basePackages;
+      default = mkHookedShell (basePackages ++ workstationPackages);
+      vm = mkHookedShell basePackages;
     };
 }
