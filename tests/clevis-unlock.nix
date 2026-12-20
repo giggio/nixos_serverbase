@@ -144,10 +144,13 @@ in
           # by appliances/tang/verify.sh, which is where it belongs: here there is one server, created by this test,
           # so pinning its own key would assert nothing while dragging a fragile `jose` pipeline into the fixture.
           # What this test is for is the client half - decrypt, ownership, cleanup, and failure with tang gone.
-          client.succeed(
+          # Bounded and retried: clevis's curl has no timeout, and a fetch of the advertisement that never reaches
+          # the server would hang for the whole SYN retry window (135 seconds, seen in another check).
+          client.wait_until_succeeds(
               "echo -n '${secretText}'"
-              f" | clevis encrypt tang '{{\"url\":\"http://{tang_addr}:${toString tangPort}\"}}' -y"
-              " > /var/lib/clevis-test/secret.jwe"
+              f" | timeout 15 clevis encrypt tang '{{\"url\":\"http://{tang_addr}:${toString tangPort}\"}}' -y"
+              " > /var/lib/clevis-test/secret.jwe",
+              timeout=120,
           )
           # Inert on disk: the JWE must not contain the plaintext anywhere.
           jwe = client.succeed("cat /var/lib/clevis-test/secret.jwe")
