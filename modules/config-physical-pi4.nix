@@ -2,6 +2,7 @@
   lib,
   modulesPath,
   inputs,
+  pkgs,
   ...
 }:
 
@@ -128,6 +129,14 @@ in
       # "kernel=" line at all, and the GPU firmware would have nothing to chainload - a hard brick,
       # not just a missing console.
       uboot.enable = true;
+      # The installer writes a second copy of each file before replacing it, and a partition of 30 MB, which is what the
+      # SD image made by default, has no room for that with the whole firmware package. Only what a Pi 4 loads goes there.
+      # bootcode.bin is unused on a Pi 4, but the installer copies it by name and fails without it.
+      package = pkgs.runCommand "raspberrypifw-pi4" { } ''
+        boot=$out/share/raspberrypi/boot
+        mkdir -p $boot
+        cp -r ${pkgs.raspberrypifw}/share/raspberrypi/boot/{*.dtb,overlays,bootcode.bin,start4*.elf,fixup4*.dat} $boot/
+      '';
       # dtoverlay=disable-bt below needs its .dtbo staged on the firmware partition, which
       # requires copying from the vendor firmware package (cfg.package) rather than NixOS's own
       # filtered /run/current-system/dtbs (which has no overlays/ at all).
@@ -140,6 +149,9 @@ in
       dtoverlay = "disable-bt";
     };
   };
+
+  # In MiB. Room for the firmware to grow and for the files of an EEPROM update. Only a newly written image gets it.
+  sdImage.firmwareSize = 256;
 
   # nixpkgs' sd-image.nix already defines fileSystems."/boot/firmware" (device/fsType), but with
   # "noauto" in its options - it's treated as an opaque blob, never mounted at runtime. Without a
