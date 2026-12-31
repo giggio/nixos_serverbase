@@ -10,12 +10,12 @@
 
 rustPlatform.buildRustPackage {
   pname = "systemd_traefik_configuration_provider";
-  version = "0.2.0";
+  version = "0.3.0";
 
   src = fetchgit {
     url = "https://codeberg.org/giggio/systemd_traefik_configuration_provider.git";
-    rev = "321571cd0c38489a6a1a31c5e691ca4f15b027ef";
-    hash = "sha256-2jTBT/9N2P40R6qXRuc/DWnb4Q3ApT/kZXhl0uPgssg=";
+    rev = "15151675d0f059268491067661969e398ba8c45a";
+    hash = "sha256-SDkIF0WpkRePyng28OkUM5ji44bskD6Cs6uGxpHs6s8=";
   };
 
   # A vendor hash, and NOT `cargoLock.lockFile = "${src}/Cargo.lock"`. That form reads a file out of a DERIVATION, so merely
@@ -26,7 +26,7 @@ rustPlatform.buildRustPackage {
   #
   # It covers the crate set `src`'s Cargo.lock names, so it moves when that lock does - which is to say when `rev` above
   # moves, and never on its own. `nix build` prints the new value on a mismatch.
-  cargoHash = "sha256-p+eqsx3KWi+nvFYXMr+NEonletw1lsyDnyRBCg7qAK4=";
+  cargoHash = "sha256-hgYuSjEiLwHJV7e90/BetGStEDX1GTD4c8V4knQLhs4=";
 
   meta = with lib; {
     description = "Traefik Configuration Provider from systemd";
