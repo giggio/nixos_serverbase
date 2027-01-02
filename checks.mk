@@ -9,14 +9,18 @@
 # the run ends with a table. A red row names one file that holds that test and nothing else.
 
 # How many checks to build at once. Every check is a VM, and starting all of them together is what makes the test
-# driver time out rather than fail - the guest shells stop answering long before any assertion is reached. Every check
-# leaves `virtualisation.cores` at the test driver's default of 1, so 4 at a time is one vCPU per physical core on a
-# 4-core box - already the ceiling before the host is oversubscribed. A check that asks for more than one vCPU is not
-# accounted for here, so anything that starts doing so should be weighed against this number.
+# driver time out rather than fail - the guest shells stop answering long before any assertion is reached. Three
+# quarters of the threads, and never under 4: most checks leave `virtualisation.cores` at the test driver's default of
+# 1, so the rest of the threads stay free for whoever is using the machine. A check that asks for more than one vCPU is
+# not accounted for here, so anything that starts doing so should be weighed against this number.
 #
 # This bounds vCPUs and nothing else. Memory is bounded separately, by $(check_memory) below, and on any host that is
 # not a roomy workstation that is the bound that actually binds.
-check_jobs ?= 4
+check_jobs ?= $(shell jobs=$$(( $$(nproc) * 3 / 4 )); echo $$(( jobs < 4 ? 4 : jobs )))
+
+# How many checks `cache_checks` pushes at once. Not $(check_jobs), which follows the cores of this machine: the other
+# end of a push is the cache server, and its proxy answers 504 to large uploads when many run together.
+cache_jobs ?= 4
 
 # Memory, in MiB, that the checks running at once may add up to - each one counted as its nodes' `memorySize` plus
 # $(check_overhead). The second bound, and the one a count alone cannot express, since nothing says the checks are
@@ -40,25 +44,34 @@ check_jobs ?= 4
 #
 # And bounded by every memory-limited cgroup from this process up, because a container's /proc/meminfo is the host's:
 # a CI job held to 9G on a host with 11G available would plan for 8G and be killed by its own limit. What a cgroup has
-# left is its limit less what it uses, its inactive page cache counted as free the way MemAvailable counts it. Where
+# left is its limit less what it uses, its page cache counted as free the way MemAvailable counts it. Where
 # no cgroup is limited (a workstation shell, a kata guest) only MemAvailable is left.
-check_memory ?= $(shell { cat /proc/meminfo; \
-  dir=/sys/fs/cgroup$$(sed -n 's/^0:://p' /proc/self/cgroup); \
-  while [ -r "$$dir/memory.max" ]; do \
-    echo "CgroupFree: $$(cat "$$dir/memory.max") $$(cat "$$dir/memory.current") $$(awk '/^inactive_file /{ print $$2 }' "$$dir/memory.stat")"; \
-    dir=$${dir%/*}; \
-  done; } 2>/dev/null | awk -v reserve=$(check_reserve) '/^MemAvailable:/ { available = $$2 } \
-  /^CgroupFree:/ && $$2 != "max" { left = ($$2 - $$3 + $$4) / 1024; if (!limited || left < cgroup) cgroup = left; limited = 1 } \
-  END { \
-    if (!available) { print 8192; exit } \
-    if (limited && cgroup < available) available = cgroup; \
-    mib = available / 1024; fraction = mib * 0.7; floor = mib - reserve; \
+check_memory ?= $(shell $(memory_left_cmd) | awk -v reserve=$(check_reserve) '{ \
+    fraction = $$1 * ($$2 == "cgroup" ? 0.9 : 0.7); floor = $$1 - reserve; \
     budget = (fraction < floor ? fraction : floor); \
     printf "%d", (budget < 1 ? 1 : budget) \
   }')
 
+# Prints the MiB that can still be taken, now, and which bound that is: the tighter of the host's MemAvailable and what
+# each memory-limited cgroup from this process up has left. A cgroup's limit is this run's alone, so $(check_memory)
+# takes 0.9 of it. The host's memory is shared with whatever else runs there, and it takes 0.7. $(check_memory) reads
+# this once, at the start, and $(pack_jobs) again before each job.
+memory_left_cmd = { cat /proc/meminfo; \
+  dir=/sys/fs/cgroup$$(sed -n 's/^0:://p' /proc/self/cgroup); dir=$${dir%/}; \
+  while [ -r "$$dir/memory.max" ]; do \
+    echo "CgroupFree: $$(cat "$$dir/memory.max") $$(cat "$$dir/memory.current") $$(awk '/^(inactive_file|active_file) /{ cache += $$2 } END { printf "%.0f", cache }' "$$dir/memory.stat")"; \
+    dir=$${dir%/*}; \
+  done; } 2>/dev/null | awk '/^MemAvailable:/ { available = $$2 } \
+  /^CgroupFree:/ && $$2 != "max" { left = ($$2 - $$3 + $$4) / 1024; if (!limited || left < cgroup) cgroup = left; limited = 1 } \
+  END { \
+    if (!available) available = 8 * 1024 * 1024; \
+    bound = "host"; \
+    if (limited && cgroup < available) { available = cgroup; bound = "cgroup" } \
+    printf "%d %s", available / 1024, bound \
+  }'
+
 # Memory, in MiB, that $(check_memory) leaves unclaimed no matter how little the host has - an ABSOLUTE floor under
-# the 0.7 fraction above, which is a relative one. Whichever of the two is tighter wins.
+# the fraction above, which is a relative one. Whichever of the two is tighter wins.
 #
 # A fraction bounds what the suite takes and therefore says nothing about what is left. At this workstation's size 30%
 # of MemAvailable is many gigabytes of slack; in the smoke job's 4G kata guest, where MemAvailable reads ~3.63G, the
@@ -84,9 +97,11 @@ check_memory ?= $(shell { cat /proc/meminfo; \
 check_reserve ?= 1536
 
 # What one running check is charged on top of its guests, in MiB: what qemu and the test driver take outside the
-# guests' own memory, the shared memory of the test's state directory included. Not its evaluator, which `checks`
-# runs first and lets exit. It is also what `dirty_checks` charges for an evaluator.
-check_overhead ?= 1024
+# guests' own memory, and what building the check's small derivations takes before they boot. Not its evaluator, which
+# `checks` runs first and lets exit. Measured on 2027-01-01 over servers' 93 checks and serverbase's 25 together: every
+# process but the guests' memory peaked at 1.6G, with about ten checks running. The guests are charged in full although
+# they touch about half of it, because nothing stops them from taking the rest.
+check_overhead ?= 512
 
 # What an evaluator is charged when nothing has measured it, in MiB - deliberately NOT $(check_overhead), which is a
 # third of it. That figure is measured over checks; `eval` also evaluates `packages`, where the install media live,
@@ -116,7 +131,7 @@ eval_costs_file ?= eval-costs.txt
 # later, where a module has picked up an import or two and every machine costs a little more than it says here.
 #
 # Deliberately modest, because it is the SECOND helping of headroom and not the first: $(check_memory) is already
-# MemAvailable times 0.7, so a run is bounded well below what the host actually has before this is applied at all.
+# a fraction of what is free, so a run is bounded well below what the host actually has before this is applied at all.
 # Stacking a generous margin on top of that fraction is not caution, it is a scheduler that will not schedule - at
 # 25% two attributes of average cost came to 2640 MiB against CI's ~2590 MiB budget and the guest went back to
 # running them one at a time, which is the entire problem this was meant to solve. At 15% they fit, the 1.8G checks
@@ -196,12 +211,18 @@ eval_costs_awk = awk -v costs="$(eval_costs_file)" -v fallback=$(eval_overhead) 
 # A bin-packing loop rather than `xargs -P` because the second bound is a weight, not a count: a slot has to be given
 # back with the size of what was in it, which is what the pid-to-cost map and `wait -n -p` are for. A job bigger than
 # the whole budget would otherwise never be startable, so the memory bound is skipped when nothing else is running.
+#
+# The budget is what was free at the start, and a run takes the better part of an hour, on a machine somebody may sit
+# down at or beside another CI job. So a job also waits while what is free at that moment, less $(check_reserve), would
+# not hold it. That reading alone would not do: a job that has just started has not taken its memory yet.
 define pack_jobs
 pack_jobs() { \
-  local run=$$1 jobs=$$2 budget=$$3 used=0 name cost arguments finished; local -A running; \
+  local run=$$1 jobs=$$2 budget=$$3 used=0 name cost arguments finished; local -A running=(); \
+  memory_left() { $(memory_left_cmd) | cut -d" " -f1; }; \
   while read -r name cost arguments; do \
     while [ $${#running[@]} -ge "$$jobs" ] \
-       || { [ $${#running[@]} -gt 0 ] && [ $$((used + cost)) -gt "$$budget" ]; }; do \
+       || { [ $${#running[@]} -gt 0 ] && [ $$((used + cost)) -gt "$$budget" ]; } \
+       || { [ $${#running[@]} -gt 0 ] && [ $$((cost + $(check_reserve))) -gt "$$(memory_left)" ]; }; do \
       wait -n -p finished; \
       used=$$((used - running[$$finished])); \
       unset "running[$$finished]"; \
@@ -536,11 +557,12 @@ full_checks: checks
 # slower half of this target, not the qemu-free half being asked for.
 #
 # How many is a memory question, not a vCPU one, which is why this is not simply `nproc`. There is no qemu here, so
-# $(check_memory) is spent entirely on evaluators at $(check_overhead) each - about 1.2G apiece, measured. On a
+# $(check_memory) is spent entirely on evaluators at $(dirty_overhead) each - about 1.2G apiece, measured. On a
 # workstation that resolves to more than there are cores and `nproc` wins; on the box that runs CI, when it had 8G, it
 # resolved to two, and the difference was whether this target OOMed. `nproc` alone was the original value and would
 # have been four there.
-dirty_jobs ?= $(call jobs_that_fit,$(check_overhead))
+dirty_overhead ?= 1536
+dirty_jobs ?= $(call jobs_that_fit,$(dirty_overhead))
 dirty_checks:
 	@names=$$($(check_names_cmd)) || exit 1; \
 	report() { \
@@ -571,11 +593,11 @@ cache_check_%:
 	if [ '$(use_plans)' = 1 ] && [ -r "$$plan" ]; then read -r _ drv < "$$plan"; else drv=$$($(call check_drv_cmd,$*)) || exit 1; fi; \
 	$(call check_build,$$drv) --print-out-paths 2>"$(check_out_dir)/cache_$*.log" | attic push servers --stdin
 
-## Pushes every check's result to the cache, check_jobs at a time - so a later run elsewhere can substitute instead
+## Pushes every check's result to the cache, cache_jobs at a time - so a later run elsewhere can substitute instead
 ## of re-running a check nothing has invalidated. Pushes what the last `make checks` built, when it left plans.
 cache_checks:
 	@names=$$($(check_names_cmd)) || exit 1; \
-	printf '%s\n' $$names | xargs -P $(check_jobs) -I{} $(MAKE) --no-print-directory use_plans=1 cache_check_{}
+	printf '%s\n' $$names | xargs -P $(cache_jobs) -I{} $(MAKE) --no-print-directory use_plans=1 cache_check_{}
 
 # The table, and for every check that failed the lines that say why. A log path on its own is traceability only in the
 # sense that the evidence exists somewhere; lifting the driver's `!!!` lines and nix's `error:` lines into the summary

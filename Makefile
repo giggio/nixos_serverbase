@@ -246,7 +246,33 @@ $(empty_qcow2):
 	mkdir -p "$$(dirname "$@")"
 	qemu-img create -f qcow2 "$@" 48G
 
-$(out_system_dir_stamp): $(machine_system_stamps)
+# Not through the machines' own stamps, which would evaluate and build them one after the other: this evaluates them side
+# by side, packed by memory like `eval`, and hands every derivation to one `nix build`, so nix's max-jobs has all the
+# machines' builds to choose from. The evaluators have exited by then. It writes the machines' stamps as their own rule
+# does, so that one finds its work done.
+$(out_system_dir_stamp): $(nix_deps)
+	@set -euo pipefail; \
+	mkdir -p "$(out_system_dir)"; \
+	plans="$$(mktemp -d)"; trap 'rm -rf "$$plans"' EXIT; \
+	evaluate_machine() { \
+	  nix eval $(nix_flags) --raw ".#nixosConfigurations.$$1.config.system.build.toplevel.drvPath" > "$$plans/$$1" \
+	    || { rm -f "$$plans/$$1"; echo "FAILED to evaluate $$1" >&2; }; \
+	}; \
+	$(pack_jobs); \
+	echo "evaluating $(words $(machines)) machines"; \
+	pack_jobs evaluate_machine $(eval_jobs) "$(check_memory)" < <(for machine in $(machines); do \
+	  echo "$$machine $(eval_overhead)"; \
+	done); \
+	drvs=(); \
+	for machine in $(machines); do \
+	  [ -s "$$plans/$$machine" ] || exit 1; \
+	  drvs+=("$$(cat "$$plans/$$machine")^out"); \
+	done; \
+	nix build "$${drvs[@]}" --print-build-logs --keep-going --no-link; \
+	for machine in $(machines); do \
+	  ln -sfn "$$(nix-store --query --outputs "$$(cat "$$plans/$$machine")")" "$(out_system_dir)/$$machine"; \
+	  touch "$(out_system_dir)/.$$machine.stamp"; \
+	done; \
 	touch "$@"
 ## Builds all systems
 $(out_system_dir) $(out_system_dir)/: $(out_system_dir_stamp)
